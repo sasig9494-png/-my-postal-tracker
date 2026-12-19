@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12345a">
+<title>My Postal Tracker</title>
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+:root{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#172334;background:#f3f6fa}
+*{box-sizing:border-box}body{margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{background:#12345a;color:white;padding:20px 18px 16px;position:sticky;top:0;z-index:3}
+h1{font-size:22px;margin:0 0 4px}header small{opacity:.8}
+main{max-width:760px;margin:auto;padding:14px}
+nav{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px}
+button,.tab{border:0;border-radius:12px;padding:12px 14px;font-size:14px;font-weight:650;background:#e4ebf3;color:#173451}
+button.primary{background:#1769aa;color:white}.tab.active{background:#1769aa;color:white}
+.panel{background:white;border:1px solid #e0e7ef;border-radius:16px;padding:15px;margin-bottom:12px;box-shadow:0 2px 8px #1a35500a}
+h2{font-size:18px;margin:0 0 12px}.muted{color:#65758a;font-size:13px}
+label{display:block;font-size:13px;font-weight:650;margin:10px 0 5px}
+input,textarea,select{width:100%;padding:12px;border:1px solid #cbd6e2;border-radius:10px;font:inherit;background:white}
+textarea{min-height:75px;resize:vertical}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.actions button{flex:1}
+.card{border:1px solid #e0e7ef;border-radius:12px;padding:12px;margin:8px 0}
+.card strong{display:block;margin-bottom:4px;overflow-wrap:anywhere}
+.badge{display:inline-block;background:#eaf2fa;color:#20527f;padding:4px 8px;border-radius:20px;font-size:11px;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.metric{background:#f1f5f9;border-radius:12px;padding:12px}.metric b{display:block;font-size:24px;margin-top:3px}
+.hidden{display:none!important}.hint{font-size:12px;color:#66788b;line-height:1.45}
+hr{border:0;border-top:1px solid #e8edf2;margin:14px 0}
+footer{text-align:center;color:#738196;font-size:11px;padding:10px}
+</style>
+</head>
+<body>
+<header><h1>My Postal Tracker</h1><small>Personal article register · Offline-first</small></header>
+<main>
+<nav id="nav">
+<button class="tab active" data-view="dashboard">Dashboard</button>
+<button class="tab" data-view="search">Article Search</button>
+<button class="tab" data-view="lists">Daily Lists</button>
+<button class="tab" data-view="sections">Article Sections</button>
+<button class="tab" data-view="backup">Backup & Restore</button>
+</nav>
+
+<section id="dashboard" class="view">
+<div class="panel"><h2>Today's overview</h2><div class="grid" id="metrics"></div></div>
+<div class="panel"><h2>Quick add</h2><p class="muted">Record an article in one of your four sections.</p>
+<label>Choose section</label><select id="quickSection"></select>
+<div class="actions"><button class="primary" id="goAdd">Add article</button></div></div>
+<div class="panel"><h2>Recent records</h2><div id="recent"></div></div>
+</section>
+
+<section id="search" class="view hidden">
+<div class="panel"><h2>Search article history</h2>
+<label>Article number</label><input id="searchNumber" placeholder="Enter full or partial article number">
+<div id="searchResults" class="muted" style="margin-top:12px">Enter an article number to search all saved dates.</div></div>
+</section>
+
+<section id="lists" class="view hidden">
+<div class="panel"><h2>Daily delivery manifests</h2>
+<p class="muted">Save the original before-delivery list and the completed after-delivery list as separate dated entries. This first version stores the file and lets you search records you enter.</p>
+<label>Manifest date</label><input type="date" id="manifestDate">
+<label>List type</label><select id="manifestType"><option>Original / before delivery</option><option>Completed / after delivery</option></select>
+<label>Choose manifest photo or PDF</label><input id="manifestFile" type="file" accept="image/*,.pdf" multiple>
+<div class="actions"><button class="primary" id="saveManifest">Save manifest files</button></div>
+<div id="manifestStatus" class="hint"></div><hr><h2>Saved manifests</h2><div id="manifestRecords"></div>
+</div></section>
+
+<section id="sections" class="view hidden">
+<div class="panel"><h2>Four article sections</h2>
+<label>Open section</label><select id="sectionPicker"></select>
+<div id="sectionRecords"></div>
+<div class="actions"><button class="primary" id="openAdd">＋ Scan / add article</button></div></div>
+<div class="panel hidden" id="addPanel"><h2>Article entry</h2>
+<label>Article number</label><input id="articleNumber" placeholder="Scan barcode or type number">
+<label>Addressee name</label><input id="addressee" placeholder="Name from article label">
+<label>Address</label><textarea id="address" placeholder="Address from article label"></textarea>
+<label>Section</label><select id="articleSection"></select>
+<label>Priority (for personally held)</label><select id="priority"><option>Normal</option><option>Important</option></select>
+<label>Reason / right-column remark</label><textarea id="remark" placeholder="Receiver name, signature note, phone number or non-delivery reason"></textarea>
+<label>Article photo(s)</label><input id="articlePhotos" type="file" accept="image/*" capture="environment" multiple>
+<p class="hint">Camera capture is available through your phone's file picker. Automatic OCR/barcode reading is not connected yet; verify and enter the number manually.</p>
+<div class="actions"><button class="primary" id="saveArticle">Save article</button><button id="cancelAdd">Cancel</button></div>
+<div id="addStatus" class="hint"></div>
+</div>
+</section>
+
+<section id="backup" class="view hidden">
+<div class="panel"><h2>Backup & restore</h2>
+<p class="muted">Export your saved article records and manifest file metadata as JSON. Photos are stored in this browser's local database and will be included in the downloadable backup bundle.</p>
+<div class="actions"><button class="primary" id="exportBackup">Export backup</button></div>
+<label>Restore a previous JSON backup</label><input id="restoreFile" type="file" accept="application/json">
+<div class="actions"><button id="restoreBackup">Restore backup</button></div>
+<div id="backupStatus" class="hint"></div>
+<hr><p class="hint">Keep an additional copy of backups somewhere safe. Clearing browser data or removing the app can erase local records. This is a personal tracker, not a replacement for official postal systems or registers.</p>
+</div>
+</section>
+<footer>My Postal Tracker · First installable build</footer>
+</main>
+<script>
+const SECTIONS=["Received Today","Returned","Personally Kept on Hold","Returned to Office"];
+const DB_NAME="MyPostalTrackerDB", STORE="photos";
+let db;
+const $=id=>document.getElementById(id);
+let records=JSON.parse(localStorage.getItem("mpt_records")||"[]");
+let manifests=JSON.parse(localStorage.getItem("mpt_manifests")||"[]");
+function persist(){localStorage.setItem("mpt_records",JSON.stringify(records));localStorage.setItem("mpt_manifests",JSON.stringify(manifests));renderAll()}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function openDB(){return new Promise((resolve,reject)=>{let req=indexedDB.open(DB_NAME,1);req.onupgradeneeded=()=>req.result.createObjectStore(STORE,{keyPath:"id"});req.onsuccess=()=>{db=req.result;resolve()};req.onerror=()=>reject(req.error)})}
+function putPhoto(id,blob,name){return new Promise((resolve,reject)=>{let tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).put({id,blob,name});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
+function getPhoto(id){return new Promise(resolve=>{let req=db.transaction(STORE).objectStore(STORE).get(id);req.onsuccess=()=>resolve(req.result);req.onerror=()=>resolve(null)})}
+function delPhoto(id){return new Promise(resolve=>{let tx=db.transaction(STORE,"readwrite");tx.objectStore(STORE).delete(id);tx.oncomplete=resolve;tx.onerror=resolve})}
+function setupSelect(sel,includeAll=false){$(sel).innerHTML=(includeAll?'<option>All sections</option>':'')+SECTIONS.map(x=>`<option>${esc(x)}</option>`).join("")}
+function show(view){document.querySelectorAll(".view").forEach(x=>x.classList.toggle("hidden",x.id!==view));document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x.dataset.view===view));if(view==="sections")renderSection();if(view==="search")renderSearch()}
+document.querySelectorAll(".tab").forEach(b=>b.onclick=()=>show(b.dataset.view));
+setupSelect("quickSection");setupSelect("sectionPicker");setupSelect("articleSection");
+$("manifestDate").value=new Date().toISOString().slice(0,10);
+$("goAdd").onclick=()=>{show("sections");$("addPanel").classList.remove("hidden");$("articleSection").value=$("quickSection").value};
+$("openAdd").onclick=()=>{$("addPanel").classList.remove("hidden");$("articleSection").value=$("sectionPicker").value};
+$("cancelAdd").onclick=()=>$("addPanel").classList.add("hidden");
+$("sectionPicker").onchange=renderSection;
+function renderDashboard(){
+let count=s=>records.filter(r=>r.section===s).length;
+$("metrics").innerHTML=[["Received Today",count(SECTIONS[0])],["Returned",count(SECTIONS[1])],["Personally Held",count(SECTIONS[2])],["Returned to Office",count(SECTIONS[3])]].map(([a,b])=>`<div class="metric"><span class="muted">${a}</span><b>${b}</b></div>`).join("");
+$("recent").innerHTML=records.slice(-5).reverse().map(recordHTML).join("")||'<p class="muted">No articles recorded yet.</p>';
+}
+function recordHTML(r){return `<div class="card"><strong>${esc(r.number)}</strong><span class="badge">${esc(r.section)}</span><div>${esc(r.name||"Name not entered")}</div><div class="muted">${esc(r.date)} · ${esc(r.address||"Address not entered")}</div>${r.remark?`<p class="muted">${esc(r.remark)}</p>`:""}</div>`}
+function renderSection(){let s=$("sectionPicker").value;let list=records.filter(r=>r.section===s);$("sectionRecords").innerHTML=list.map(recordHTML).join("")||'<p class="muted">No records in this section yet.</p>'}
+function renderSearch(){let q=$("searchNumber").value.trim().toLowerCase();let list=q?records.filter(r=>r.number.toLowerCase().includes(q)).sort((a,b)=>a.date.localeCompare(b.date)):[];$("searchResults").innerHTML=q?(list.length?`<p><b>${list.length} matching entries</b></p>`+list.map(recordHTML).join(""):'No matching article number found.'):'Enter an article number to search all saved dates.'}
+$("searchNumber").oninput=renderSearch;
+$("saveArticle").onclick=async()=>{
+let number=$("articleNumber").value.trim().toUpperCase();if(!number){$("addStatus").textContent="Article number is required.";return}
+let date=new Date().toISOString().slice(0,10),id=crypto.randomUUID();
+let r={id,number,date,section:$("articleSection").value,name:$("addressee").value.trim(),address:$("address").value.trim(),priority:$("priority").value,remark:$("remark").value.trim(),photoIds:[]};
+for(let f of $("articlePhotos").files){let pid=crypto.randomUUID();await putPhoto(pid,f,f.name);r.photoIds.push(pid)}
+records.push(r);persist();$("addStatus").textContent="Article saved.";["articleNumber","addressee","address","remark","articlePhotos"].forEach(x=>$(x).value="");$("addPanel").classList.add("hidden");
+};
+$("saveManifest").onclick=async()=>{
+let files=[...$("manifestFile").files];if(!files.length){$("manifestStatus").textContent="Choose at least one manifest photo or PDF.";return}
+let item={id:crypto.randomUUID(),date:$("manifestDate").value,type:$("manifestType").value,files:[]};
+for(let f of files){let pid=crypto.randomUUID();await putPhoto(pid,f,f.name);item.files.push({id:pid,name:f.name,type:f.type})}
+manifests.push(item);persist();$("manifestFile").value="";$("manifestStatus").textContent="Manifest file(s) saved on this device.";
+};
+function renderManifests(){$("manifestRecords").innerHTML=manifests.slice().reverse().map(m=>`<div class="card"><strong>${esc(m.date)} · ${esc(m.type)}</strong>${m.files.map(f=>`<div class="muted">${esc(f.name)}</div>`).join("")}</div>`).join("")||'<p class="muted">No manifests uploaded yet.</p>'}
+$("exportBackup").onclick=async()=>{
+let photos=[];for(let m of manifests)for(let f of m.files){let p=await getPhoto(f.id);if(p)photos.push({id:f.id,name:f.name,data:await blobData(p.blob)})}
+for(let r of records)for(let id of (r.photoIds||[])){let p=await getPhoto(id);if(p)photos.push({id,name:p.name,data:await blobData(p.blob)})}
+let payload={app:"My Postal Tracker",version:1,exportedAt:new Date().toISOString(),records,manifests,photos};
+download("my-postal-tracker-backup.json",JSON.stringify(payload),"application/json");$("backupStatus").textContent="Backup exported. Save it somewhere safe.";
+};
+function blobData(blob){return new Promise(resolve=>{let fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.readAsDataURL(blob)})}
+function download(name,data,type){let a=document.createElement("a"),u=URL.createObjectURL(new Blob([data],{type}));a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1500)}
+$("restoreBackup").onclick=async()=>{
+let f=$("restoreFile").files[0];if(!f){$("backupStatus").textContent="Choose a backup JSON file first.";return}
+try{let p=JSON.parse(await f.text());if(!p||p.app!=="My Postal Tracker")throw Error("Not a Postal Tracker backup");for(let x of (p.photos||[])){let res=await fetch(x.data);await putPhoto(x.id,await res.blob(),x.name)}records=p.records||[];manifests=p.manifests||[];persist();$("backupStatus").textContent="Backup restored."}catch(e){$("backupStatus").textContent="Could not restore: "+e.message}
+};
+function renderAll(){renderDashboard();renderSection();renderManifests();renderSearch()}
+openDB().then(renderAll).catch(()=>{$("backupStatus").textContent="Local photo storage is unavailable in this browser."});
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+</script>
+</body></html>
