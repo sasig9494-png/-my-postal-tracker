@@ -80,7 +80,9 @@ footer{text-align:center;color:#738196;font-size:11px;padding:10px}
 <label>Priority (for personally held)</label><select id="priority"><option>Normal</option><option>Important</option></select>
 <label>Reason / right-column remark</label><textarea id="remark" placeholder="Receiver name, signature note, phone number or non-delivery reason"></textarea>
 <label>Article photo(s)</label><input id="articlePhotos" type="file" accept="image/*" capture="environment" multiple>
-<p class="hint">Camera capture is available through your phone's file picker. Automatic OCR/barcode reading is not connected yet; verify and enter the number manually.</p>
+<p class="hint">After you take a photo, the app will try to read the printed article number, addressee and address. Check every field before saving. Handwriting and unclear labels may need correction.</p>
+<div id="ocrStatus" class="hint" aria-live="polite">Camera ready. Take a clear photo of the front label.</div>
+<details id="ocrDetails" class="hint" style="margin:8px 0"><summary>Show text detected from photo</summary><pre id="ocrText" style="white-space:pre-wrap;overflow-wrap:anywhere"></pre></details>
 <div class="actions"><button class="primary" id="saveArticle">Save article</button><button id="cancelAdd">Cancel</button></div>
 <div id="addStatus" class="hint"></div>
 </div>
@@ -98,6 +100,7 @@ footer{text-align:center;color:#738196;font-size:11px;padding:10px}
 </section>
 <footer>My Postal Tracker · First installable build</footer>
 </main>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <script>
 const SECTIONS=["Received Today","Returned","Personally Kept on Hold","Returned to Office"];
 const DB_NAME="MyPostalTrackerDB", STORE="photos";
@@ -129,6 +132,39 @@ function recordHTML(r){return `<div class="card"><strong>${esc(r.number)}</stron
 function renderSection(){let s=$("sectionPicker").value;let list=records.filter(r=>r.section===s);$("sectionRecords").innerHTML=list.map(recordHTML).join("")||'<p class="muted">No records in this section yet.</p>'}
 function renderSearch(){let q=$("searchNumber").value.trim().toLowerCase();let list=q?records.filter(r=>r.number.toLowerCase().includes(q)).sort((a,b)=>a.date.localeCompare(b.date)):[];$("searchResults").innerHTML=q?(list.length?`<p><b>${list.length} matching entries</b></p>`+list.map(recordHTML).join(""):'No matching article number found.'):'Enter an article number to search all saved dates.'}
 $("searchNumber").oninput=renderSearch;
+// On-device OCR: the image is processed in the browser; it is not uploaded to a server.
+function cleanOcrLines(text){return text.split(/\r?\n/).map(x=>x.replace(/[|]/g,"I").replace(/\s+/g," ").trim()).filter(Boolean)}
+function extractArticleFields(text){
+ const upper=text.toUpperCase();
+ const matches=upper.match(/\b[A-Z]{2}\d{9}[A-Z]{2}\b/g)||[];
+ const lines=cleanOcrLines(text);
+ let number=matches.length?matches[0]:"";
+ let idx=number?lines.findIndex(x=>x.toUpperCase().includes(number)): -1;
+ const ignored=/^(INDIA POST|DEPARTMENT OF POSTS|SPEED POST|REGISTERED|ARTICLE|DELIVERY|MANIFEST|PIN:?|MOBILE:?|PHONE:?|FROM:?|TO:?|DATE:?)/i;
+ let candidates=lines.filter((x,i)=>i!==idx&&!ignored.test(x)&&!/[A-Z]{2}\d{9}[A-Z]{2}/i.test(x)&&x.length>2);
+ // Most labels place the addressee immediately after the tracking/service line.
+ let name=candidates[0]||"";
+ let address=candidates.slice(1).join(", ");
+ return {number,name,address};
+}
+let ocrBusy=false;
+$("articlePhotos").addEventListener("change",async()=>{
+ const file=$("articlePhotos").files?.[0]; if(!file)return;
+ $("ocrDetails").open=false; $("ocrText").textContent="";
+ if(!window.Tesseract){$("ocrStatus").textContent="OCR engine could not load. Check internet once, then select the photo again. You can still type the details manually.";return}
+ if(ocrBusy)return; ocrBusy=true; $("ocrStatus").textContent="Reading the photo… keep this screen open. This may take a little time on the first scan.";
+ try{
+  const result=await Tesseract.recognize(file,"eng",{logger:m=>{if(m.status==="recognizing text")$("ocrStatus").textContent=`Reading photo… ${Math.round((m.progress||0)*100)}%`;}});
+  const text=result.data.text||""; $("ocrText").textContent=text;
+  const fields=extractArticleFields(text);
+  if(fields.number&&!$("articleNumber").value)$("articleNumber").value=fields.number;
+  if(fields.name&&!$("addressee").value)$("addressee").value=fields.name;
+  if(fields.address&&!$("address").value)$("address").value=fields.address;
+  $("ocrDetails").open=true;
+  $("ocrStatus").textContent=fields.number?"Photo read. Please verify the article number, name and address before saving.":"Photo read, but the article number was not confidently detected. Please enter or correct the fields manually.";
+ }catch(err){$("ocrStatus").textContent="Could not read this photo. Try a sharper, straight-on photo with good lighting, or enter the details manually.";}
+ finally{ocrBusy=false}
+});
 $("saveArticle").onclick=async()=>{
 let number=$("articleNumber").value.trim().toUpperCase();if(!number){$("addStatus").textContent="Article number is required.";return}
 let date=new Date().toISOString().slice(0,10),id=crypto.randomUUID();
